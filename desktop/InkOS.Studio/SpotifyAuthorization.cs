@@ -16,7 +16,7 @@ public static class SpotifyAuthorization {
   var listener=new TcpListener(IPAddress.Loopback,8768);listener.Start();
   try {
    string url="https://accounts.spotify.com/authorize?"+string.Join('&',new Dictionary<string,string>{{"client_id",clientId},{"response_type","code"},{"redirect_uri",RedirectUri},{"state",state},{"code_challenge",Challenge(verifier)},{"code_challenge_method","S256"},{"scope","user-read-currently-playing user-read-playback-state"}}.Select(x=>Uri.EscapeDataString(x.Key)+"="+Uri.EscapeDataString(x.Value)));
-   Process.Start(new ProcessStartInfo(url){UseShellExecute=true});string? code=null;
+   PlatformUtil.OpenUrl(url);string? code=null;
    while(code==null) {
     using var client=await listener.AcceptTcpClientAsync(ct);using var stream=client.GetStream();using var reader=new StreamReader(stream,Encoding.ASCII,false,4096,true);
     using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(5));

@@ -10,7 +10,7 @@ public sealed partial class MainViewModel:INotifyPropertyChanged,IDisposable {
  public DeviceClient Device {get;}=new();
  public string StudioVersion=>"STUDIO / "+typeof(MainViewModel).Assembly.GetName().Version!.ToString(3);
  public ObservableCollection<string> Ports {get;}=[];
- public string SelectedPort {get;set;}="COM9";
+ public string SelectedPort {get;set;}=OperatingSystem.IsWindows()?"COM9":"";
  public string[] Zones=>Catalog.Zones;public Place[] Places=>Catalog.Places;
  private DisplaySettings settings=new();public DisplaySettings Settings{get=>settings;set{settings=value;LatitudeText=value.latitude.ToString(System.Globalization.CultureInfo.InvariantCulture);LongitudeText=value.longitude.ToString(System.Globalization.CultureInfo.InvariantCulture);PageSwitchDelayText=(value.page_switch_delay_ms/1000m).ToString("0.###",System.Globalization.CultureInfo.InvariantCulture);EncoderLockText=(value.encoder_lock_ms/1000m).ToString("0.###",System.Globalization.CultureInfo.InvariantCulture);Notify();Notify(nameof(LatitudeText));Notify(nameof(LongitudeText));Notify(nameof(PageSwitchDelayText));Notify(nameof(EncoderLockText));}}
  public string PageSwitchDelayText{get;set;}="0.5";
@@ -24,7 +24,7 @@ public sealed partial class MainViewModel:INotifyPropertyChanged,IDisposable {
  private bool deviceValidated;
  public bool Connected=>deviceValidated&&Device.Connected;
  public MainViewModel(){InitializeCommands();RefreshPorts();}
- public void RefreshPorts(){Ports.Clear();foreach(var p in SerialPort.GetPortNames().Order())Ports.Add(p);Notify(nameof(SelectedPort));}
+ public void RefreshPorts(){Ports.Clear();foreach(var p in PlatformUtil.DiscoverSerialPorts())Ports.Add(p);if(Ports.Count>0&&(string.IsNullOrWhiteSpace(SelectedPort)||!Ports.Contains(SelectedPort)))SelectedPort=PlatformUtil.DefaultPort(Ports);Notify(nameof(SelectedPort));}
  public async Task ConnectAsync(){
   deviceValidated=false;
   try{

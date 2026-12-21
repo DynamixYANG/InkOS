@@ -1,10 +1,11 @@
-# 固件 0.7.11 — 修复 log-store 启动看门狗重启循环与 Linux 字库生成
+# 固件 0.7.11 / Studio 0.7.5 — 修复 log-store 启动看门狗重启循环、Linux 字库生成与全平台 Studio
 
 - **修复 `log-store` 任务看门狗（`task_wdt`）重启死循环**：当外部 LittleFS 的 `/logs/current.log` 达到 64 KiB 轮转阈值时，`log-store`（core 0，优先级 1）会在开机阶段连续执行目录遍历与多次 `LittleFS.usedBytes()`（`lfs_fs_traverse_` 全盘扫描）而未让出 CPU，导致 `IDLE0` 饿死、每 ~12.3 s 触发 `task_wdt` 复位，墨水屏在首帧完成前即中断而持续黑屏。
   - `pruneUnlocked()` 复用 `budgetFor()` 已获取的 `LittleFS.usedBytes()` 结果，消除重复全盘遍历。
   - 在 `listUnlocked()`、`pruneUnlocked()`（归档时间扫描与删除循环）、`flush()`、`rotate()` 和 `clearFiles()` 中加入 `vTaskDelay(1)`，确保 core 0 上的 `IDLE0` 及时喂狗。
   - `writerTask()` 将开机首次 `rotate()` 与 `pruneUnlocked()` 延迟 15 s（`BootDeferMs`），避免与首帧墨水屏渲染抢占资源。
 - **Linux 字库生成兼容**：`tools/generate_cjk_fonts.py` 为 `ImageFont.truetype()` 显式指定 `layout_engine=ImageFont.Layout.BASIC`，避免安装了 `libraqm`/HarfBuzz 的 Linux 环境多渲染 138 个字形导致压缩归档超出 4 MiB 分区上限；Linux 与 Windows 生成结果保持逐字节一致（28,430 字形，SHA256 不变）。
+- **Studio 0.7.5 跨平台发布（Windows x64 / Linux x64 / macOS arm64 / macOS x64）**：`InkOS.Studio.csproj` 切换至 `net10.0` 并启用多平台 `RuntimeIdentifiers` 与条件 `app.manifest`；新增 `PlatformUtil.cs` 处理跨平台浏览器打开（Windows `UseShellExecute`、macOS `open`、Linux `xdg-open`）及串口优先发现（Linux 优先 `/dev/ttyACM*`、`/dev/ttyUSB*`，macOS 优先 `/dev/cu.usbmodem*`、`/dev/cu.usbserial*`）；`tools/package.py` 支持同时打包 Windows `.zip` 与 Linux/macOS `.tar.gz`（保留可执行权限）。
 
 # 固件 0.7.10 — 首页网格重排与今夜 Kp
 

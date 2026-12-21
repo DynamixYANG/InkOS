@@ -8,7 +8,7 @@
 | Arduino CLI | 可执行文件在 PATH，或设置 ARDUINO_CLI |
 | Espressif ESP32 core | **3.3.12** |
 | esptool | 推荐 **5.3.1**，命令行为 v5 格式 |
-| .NET SDK | **10.x**；桌面程序目标 net10.0-windows |
+| .NET SDK | **10.x**；桌面程序目标 net10.0（支持 win-x64 / linux-x64 / osx-arm64 / osx-x64） |
 | NuGet | 以 desktop/InkOS.Studio/packages.lock.json 为准 |
 
 拉丁字体 `Fonts.cpp` 和合成 JPEG 自检样本已包含在源码中。0.5 构建前先运行 `python tools/generate_cjk_fonts.py` 生成共享中文字库归档和校验头。
@@ -26,7 +26,7 @@ python -m unittest discover -s tests -v
 python tools/check_repo.py
 ```
 
-Linux/macOS 使用 `source .venv/bin/activate`，其余 Python 命令相同（0.7.11 起 `tools/generate_cjk_fonts.py` 固定使用 `ImageFont.Layout.BASIC`，避免 Linux `libraqm` 导致字形数差异）。Studio 的正式打包目标目前是 Windows x64。
+Linux/macOS 使用 `source .venv/bin/activate`，其余 Python 命令相同（0.7.11 起 `tools/generate_cjk_fonts.py` 固定使用 `ImageFont.Layout.BASIC`，避免 Linux `libraqm` 导致字形数差异）。Studio 0.7.5 起支持 Windows x64、Linux x64、macOS arm64 与 macOS x64 自包含发布。
 
 ## 安装 ESP32 core
 
@@ -80,7 +80,10 @@ python tools/flash.py --port COM9 --expected-mac 00:11:22:33:44:55 --backup .loc
 ```powershell
 dotnet restore desktop/InkOS.Studio/InkOS.Studio.csproj --locked-mode
 dotnet build desktop/InkOS.Studio/InkOS.Studio.csproj -c Release --no-restore
-dotnet publish desktop/InkOS.Studio/InkOS.Studio.csproj -c Release -r win-x64 --self-contained true -o out/studio
+dotnet publish desktop/InkOS.Studio/InkOS.Studio.csproj -c Release -r win-x64 --self-contained true -o out/studio-win-x64
+dotnet publish desktop/InkOS.Studio/InkOS.Studio.csproj -c Release -r linux-x64 --self-contained true -o out/studio-linux-x64
+dotnet publish desktop/InkOS.Studio/InkOS.Studio.csproj -c Release -r osx-arm64 --self-contained true -o out/studio-osx-arm64
+dotnet publish desktop/InkOS.Studio/InkOS.Studio.csproj -c Release -r osx-x64 --self-contained true -o out/studio-osx-x64
 ```
 
 运行 `out/studio/InkOS Studio.exe`。不要只复制 EXE，需保持 DLL、runtime、字体和许可证一起。发布包本身不要求目标电脑另装 .NET。
@@ -91,7 +94,7 @@ dotnet publish desktop/InkOS.Studio/InkOS.Studio.csproj -c Release -r win-x64 --
 
 ```powershell
 python tools/capture_pages.py --url http://192.168.1.100
-python tools/package.py --firmware out/firmware --studio out/studio --bridge out/storage-bridge/storage_bridge.ino.bin
+python tools/package.py --firmware out/firmware --studio-win-x64 out/studio-win-x64 --studio-linux-x64 out/studio-linux-x64 --studio-osx-arm64 out/studio-osx-arm64 --studio-osx-x64 out/studio-osx-x64 --bridge out/storage-bridge/storage_bridge.ino.bin
 ```
 
 地址替换为设备的实际 DHCP IP；本版未实现 inkos.local 的 mDNS 名称。截图保存在 `out/captures/`，工具最后返回主页。打包前需生成 `out/assets` 。打包工具使用允许清单，版本号默认取自 `Ota.cpp` 与 `InkOS.Studio.csproj`，输出到 `out/release-<固件版本>/`；分别输出仅含应用的 OTA 包、带共享字库的 USB 迁移包和 Studio 发布包，并生成 SHA256SUMS；不自动上传串口日志、设备配置和备份。
