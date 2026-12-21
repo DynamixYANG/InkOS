@@ -23,7 +23,7 @@ public sealed partial class MainViewModel {
   AuthorizeCommand=new(_=>RunAsync(async()=>{authorization?.Dispose();authorization=new(TimeSpan.FromMinutes(5));RefreshCommands();await AuthorizeAsync(ClientId,authorization.Token);}),()=>!busy&&Connected);
   CancelAuthorizationCommand=new(_=>{authorization?.Cancel();return Task.CompletedTask;},()=>busy&&authorization!=null);
   DisconnectSpotifyCommand=new(_=>RunAsync(DisconnectSpotifyAsync),()=>!busy&&Connected);
-  OpenLinkCommand=new(p=>RunAsync(()=>{var url=(string)p!;if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https")throw new InvalidOperationException("Invalid guide URL.");Process.Start(new ProcessStartInfo(url){UseShellExecute=true});return Task.CompletedTask;}),()=>!busy);
+  OpenLinkCommand=new(p=>RunAsync(()=>{var url=(string)p!;if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https")throw new InvalidOperationException("Invalid guide URL.");PlatformUtil.OpenUrl(url);return Task.CompletedTask;}),()=>!busy);
   InitializeNetworkCommands();
   InitializeFirmwareCommands();
   InitializeICloudCommands();
