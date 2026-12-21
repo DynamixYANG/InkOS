@@ -66,3 +66,5 @@ logf()  ──►  16 KiB PSRAM 整行日志环（从不阻塞，满则淘汰最
 Studio 0.7.4 的 **07 Logs**：设备日志开关、保留期下拉框（立即应用）、LittleFS 用量条（日志／日历／电价／其他／空闲／余量）、字库分区、容量估算与 “space limit will remove older logs first” 提示、可多选的文件列表（大小、修改时间）及 **Delete selected…**（行内确认）和 **Clear all**。Open 用 `log_read` 下载并以 `System.Formats.Tar` + `GZipStream` 解压 `.tar.gz`；支持不区分大小写的行过滤、实时尾随（每 2 s 轮询 `log_tail` 并合并重叠部分）、Save（按设备存储原样保存；尾随内容保存为文本）。
 
 `--logs-smoke [--port COM9]` 用同一套代码检查真实屏幕：关闭／开启日志并确认关闭期间日志环不增长；读取尾部；设置保留期并在结束时（包括失败时）恢复；创建三个归档并核对 `fs_info`；下载并解压一个归档；确认设备端执行路径校验；删除两个所选归档和 `current.log`；清空全部，并在每一步核对数字。它从不发送 `settings_set`。
+
+- **看门狗保护（0.7.11）**：`log-store` 在目录遍历、归档扫描、删除与轮转间隙均主动 `vTaskDelay(1)` 让出 CPU 0，`pruneUnlocked()` 复用 `budgetFor()` 的空间统计避免重复全盘 `lfs_fs_traverse`，且开机后延迟 15 s 再执行首次轮转与裁剪，防止首帧刷新前触发 `IDLE0` 任务看门狗。

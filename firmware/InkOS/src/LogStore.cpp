@@ -18,7 +18,7 @@ namespace {
 constexpr char Dir[] = "/logs", Current[] = "/logs/current.log", Temp[] = "/logs/.rotate.tmp";
 constexpr size_t BatchBytes = 16384, ReadChunkMax = 2048, TailMax = 3072;
 constexpr int ListMax = LogArchiveMaxFiles + 16, DeleteMax = 64;
-constexpr uint32_t FlushMs = 15000, DaySeconds = 86400, BlockBytes = 4096;
+constexpr uint32_t FlushMs = 15000, BootDeferMs = 15000, DaySeconds = 86400, BlockBytes = 4096;
 TaskHandle_t writer = nullptr;
 std::atomic<bool> clearRequested{false}, rotateRequested{false}, pruneRequested{true}, ready{false};
 std::atomic<uint32_t> discarded{0}, rotations{0}, flushes{0}, pruned{0};
@@ -55,7 +55,7 @@ int listUnlocked(LogFileInfo *out, int max) {
   File dir = LittleFS.open(Dir);
   if (!dir || !dir.isDirectory())
     return 0;
-  int n = 0;
+  int n = 0, steps = 0;
   for (File f = dir.openNextFile(); f && n < max; f = dir.openNextFile()) {
     const char *name = f.name();
     if (!f.isDirectory() && validLogName(name)) {
@@ -65,6 +65,8 @@ int listUnlocked(LogFileInfo *out, int max) {
       n++;
     }
     f.close();
+    if ((++steps & 7) == 0)
+      vTaskDelay(1); // Keep IDLE0 fed during LittleFS directory walks on core 0.
   }
   // Archives by sequence, current.log last.
   std::sort(out, out + n, [](const LogFileInfo &a, const LogFileInfo &b) {
@@ -123,9 +125,14 @@ int pruneUnlocked() {
       continue;
     entries[n] = {seq, blocks(list.items[i].size), archiveEnd(list.items[i])};
     map[n++] = i;
+    if ((n & 3) == 0)
+      vTaskDelay(1);
   }
   Budget b = budgetFor(list.items, list.n);
-  LogPruneLimits limits{nowUnix(), retention.load(), LogArchiveMaxFiles, b.budget, int64_t(fsFree()),
+  vTaskDelay(1);
+  // Reuse budgetFor()'s LittleFS.usedBytes() scan instead of triggering a second full lfs_fs_traverse().
+  uint64_t freeBytes = b.total > b.used ? b.total - b.used : 0;
+  LogPruneLimits limits{nowUnix(), retention.load(), LogArchiveMaxFiles, b.budget, int64_t(freeBytes),
                         LogFsReserveBytes};
   int count = planLogPrune(entries, n, limits, remove);
   for (int i = 0; i < n; i++)
@@ -133,6 +140,7 @@ int pruneUnlocked() {
       char path[48];
       snprintf(path, sizeof path, "%s/%s", Dir, list.items[map[i]].name);
       LittleFS.remove(path);
+      vTaskDelay(1);
     }
   free(w);
   pruned += count;
@@ -253,10 +261,12 @@ void rotate() {
   if (size < (forced ? 1u : LogRotateBytes))
     return;
   pruneUnlocked();
+  vTaskDelay(1);
   if (fsFree() < LogFsReserveBytes + size) {
     lastError = "space";
     return;
   }
+  vTaskDelay(1);
   uint32_t started = millis();
   File out = LittleFS.open(Temp, "w");
   if (!out)
@@ -295,7 +305,9 @@ void flush(char *batch) {
     if (!n)
       break;
     if (fsFree() < LogFsReserveBytes) {
+      vTaskDelay(1);
       pruneUnlocked();
+      vTaskDelay(1);
       if (fsFree() < LogFsReserveBytes) {
         discarded++;
         continue; // Never fill the shared filesystem with logs.
@@ -307,6 +319,7 @@ void flush(char *batch) {
       discarded++;
       break;
     }
+    vTaskDelay(1);
   }
   if (out) {
     out.close();
@@ -320,6 +333,7 @@ void clearFiles() {
     char path[48];
     snprintf(path, sizeof path, "%s/%s", Dir, list.items[i].name);
     LittleFS.remove(path);
+    vTaskDelay(1);
   }
   LittleFS.remove(Temp);
 }
@@ -329,24 +343,35 @@ void writerTask(void *) {
     vTaskDelete(nullptr);
     return;
   }
+  uint32_t started = millis();
   for (;;) {
+    // Defer initial boot rotation/pruning so the first e-paper frame renders uninterrupted.
+    bool bootSettled = uint32_t(millis() - started) >= BootDeferMs;
     {
       Lock g;
       if (clearRequested.exchange(false))
         clearFiles();
       flush(batch);
-      rotate();
-      uint32_t now = nowUnix();
-      // Boot / setting change: prune now. Daily age prune only while enabled.
-      bool daily = loggingEnabled() && now && (!lastAgePrune || now - lastAgePrune >= DaySeconds);
-      if (pruneRequested.exchange(false) || daily) {
-        pruneUnlocked();
-        if (now)
-          lastAgePrune = now;
+      if (bootSettled) {
+        rotate();
+        uint32_t now = nowUnix();
+        // Boot / setting change: prune now. Daily age prune only while enabled.
+        bool daily = loggingEnabled() && now && (!lastAgePrune || now - lastAgePrune >= DaySeconds);
+        if (pruneRequested.exchange(false) || daily) {
+          pruneUnlocked();
+          if (now)
+            lastAgePrune = now;
+        }
       }
     }
     // Disabled: no periodic wakeup and no flash writes until notified.
     uint32_t wait = loggingEnabled() ? pdMS_TO_TICKS(FlushMs) : portMAX_DELAY;
+    if (!bootSettled) {
+      uint32_t rem = BootDeferMs - uint32_t(millis() - started);
+      uint32_t deferTicks = pdMS_TO_TICKS(rem ? rem : 1);
+      if (deferTicks < wait)
+        wait = deferTicks;
+    }
     ulTaskNotifyTake(pdTRUE, wait);
   }
 }

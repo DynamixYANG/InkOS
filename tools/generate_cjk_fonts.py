@@ -24,7 +24,7 @@ def main():
                 'coverage': 'BMP CJK unified/Extension A/compatibility ideographs, Chinese punctuation, kana and Bopomofo; no emoji or supplementary-plane ideographs'}
     fonts = []
     for size in SIZES:
-        face = ImageFont.truetype(str(SOURCE), size)
+        face = ImageFont.truetype(str(SOURCE), size, layout_engine=ImageFont.Layout.BASIC)
         missing = bytes(face.getmask(chr(0x10FFFF), mode='1'))
         bits, glyphs = bytearray(), []
         for start, end in RANGES:

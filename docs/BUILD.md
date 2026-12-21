@@ -26,7 +26,7 @@ python -m unittest discover -s tests -v
 python tools/check_repo.py
 ```
 
-Linux/macOS 使用 `source .venv/bin/activate`，其余 Python 命令相同。Studio 的正式打包目标目前是 Windows x64。
+Linux/macOS 使用 `source .venv/bin/activate`，其余 Python 命令相同（0.7.11 起 `tools/generate_cjk_fonts.py` 固定使用 `ImageFont.Layout.BASIC`，避免 Linux `libraqm` 导致字形数差异）。Studio 的正式打包目标目前是 Windows x64。
 
 ## 安装 ESP32 core
 
